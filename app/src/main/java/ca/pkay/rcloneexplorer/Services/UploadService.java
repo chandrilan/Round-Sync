@@ -33,7 +33,7 @@ public class UploadService extends IntentService {
      * Creates an IntentService.  Invoked by your subclass's constructor.*
      */
     public UploadService() {
-        super("ca.pkay.rcexplorer.downloadservice");
+        super("ca.pkay.rcexplorer.uploadservice");
     }
 
     @Override
