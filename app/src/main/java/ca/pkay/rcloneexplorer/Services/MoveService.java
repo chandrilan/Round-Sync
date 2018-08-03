@@ -61,7 +61,7 @@ public class MoveService extends IntentService {
 
         String content = moveItem.getName();
 
-        Intent foregroundIntent = new Intent(this, DownloadService.class);
+        Intent foregroundIntent = new Intent(this, MoveService.class);
         PendingIntent pendingIntent = PendingIntent.getActivity(this, 0, foregroundIntent, 0);
 
         Intent cancelIntent = new Intent(this, MoveCancelAction.class);
