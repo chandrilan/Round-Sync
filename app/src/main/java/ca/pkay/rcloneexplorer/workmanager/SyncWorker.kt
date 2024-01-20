@@ -22,6 +22,7 @@ import ca.pkay.rcloneexplorer.Rclone
 import ca.pkay.rcloneexplorer.notifications.GenericSyncNotification
 import ca.pkay.rcloneexplorer.notifications.ReportNotifications
 import ca.pkay.rcloneexplorer.notifications.SyncServiceNotifications
+import ca.pkay.rcloneexplorer.notifications.SyncServiceNotifications.Companion.GROUP_ID
 import ca.pkay.rcloneexplorer.notifications.support.StatusObject
 import ca.pkay.rcloneexplorer.util.FLog
 import ca.pkay.rcloneexplorer.util.SyncLog
@@ -47,6 +48,8 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
         const val TASK_SYNC_ACTION = "START_TASK"
         const val TASK_CANCEL_ACTION = "CANCEL_TASK"
         const val EXTRA_TASK_ID = "task"
+
+        // Todo: Allow SyncWorker to run in silent mode, or remove this!
         const val EXTRA_TASK_SILENT = "notification"
     }
 
@@ -266,28 +269,8 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
 
     private fun showSuccessNotification(notificationId: Int) {
         //Todo: Show sync-errors in notification. Also see line 169
-        var message = mContext.resources.getQuantityString(
-            R.plurals.operation_success_description,
-            statusObject.getTotalTransfers(),
-            mTitle,
-            statusObject.getTotalSize(),
-            statusObject.getTotalTransfers()
-        )
-        if (statusObject.getTotalTransfers() == 0) {
-            message = mContext.resources.getString(R.string.operation_success_description_zero)
-        }
-        if (statusObject.getDeletions() > 0) {
-            message += """
-                        
-                        ${
-                mContext.getString(
-                    R.string.operation_success_description_deletions_prefix,
-                    statusObject.getDeletions()
-                )
-            }
-                        """.trimIndent()
-        }
 
+        var message = generateSuccessMessage(statusObject)
         mNotificationManager.showSuccessNotificationOrReport(
             mTitle,
             message,
@@ -300,6 +283,33 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
         Avg. Speed: ${statusObject.getLastItemAverageSpeed()}
                         """.trimIndent()
         SyncLog.info(mContext, mContext.getString(R.string.operation_success, mTitle), message)
+    }
+
+    // this is currently only a useless mapper. It is supposed to keep this worker in sync with the ephemeral one.
+    // when they are merged eventually, this can be easily extracted.
+    private fun generateSuccessMessage(statusObject: StatusObject): String {
+        var message = mContext.resources.getQuantityString(
+                R.plurals.operation_success_description,
+                statusObject.getTotalTransfers(),
+                mTitle,
+                statusObject.getTotalSize(),
+                statusObject.getTotalTransfers()
+        )
+        if (statusObject.getTotalTransfers() == 0) {
+            message = mContext.resources.getString(R.string.operation_success_description_zero)
+        }
+        if (statusObject.getDeletions() > 0) {
+            message += """
+                        
+                        ${
+                mContext.getString(
+                        R.string.operation_success_description_deletions_prefix,
+                        statusObject.getDeletions()
+                )
+            }
+                        """.trimIndent()
+        }
+        return message
     }
 
     private fun showFailNotification(notificationId: Int, content: String, wasCancelled: Boolean = false) {
@@ -345,24 +355,32 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
     private fun prepareNotifications() {
 
         GenericSyncNotification(mContext).setNotificationChannel(
-            SyncServiceNotifications.CHANNEL_ID,
-            getString(R.string.sync_service_notification_channel_title),
-            getString(R.string.sync_service_notification_channel_description)
+                SyncServiceNotifications.CHANNEL_ID,
+                getString(R.string.sync_service_notification_channel_title),
+                getString(R.string.sync_service_notification_channel_description),
+                GROUP_ID,
+                getString(R.string.sync_service_notification_group)
         )
         GenericSyncNotification(mContext).setNotificationChannel(
             SyncServiceNotifications.CHANNEL_SUCCESS_ID,
             getString(R.string.sync_service_notification_channel_success_title),
-            getString(R.string.sync_service_notification_channel_success_description)
+            getString(R.string.sync_service_notification_channel_success_description),
+                GROUP_ID,
+                getString(R.string.sync_service_notification_group)
         )
         GenericSyncNotification(mContext).setNotificationChannel(
             SyncServiceNotifications.CHANNEL_FAIL_ID,
             getString(R.string.sync_service_notification_channel_fail_title),
-            getString(R.string.sync_service_notification_channel_fail_description)
+            getString(R.string.sync_service_notification_channel_fail_description),
+                GROUP_ID,
+                getString(R.string.sync_service_notification_group)
         )
         GenericSyncNotification(mContext).setNotificationChannel(
             ReportNotifications.CHANNEL_REPORT_ID,
             getString(R.string.sync_service_notification_channel_report_title),
-            getString(R.string.sync_service_notification_channel_report_description)
+            getString(R.string.sync_service_notification_channel_report_description),
+                GROUP_ID,
+                getString(R.string.sync_service_notification_group)
         )
 
     }
