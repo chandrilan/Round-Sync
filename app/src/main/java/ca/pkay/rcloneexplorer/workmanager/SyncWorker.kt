@@ -130,8 +130,8 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
             return Result.failure()
         }
 
-        // Indicate whether the work finished successfully with the Result
-        return Result.success()
+        // Keep WorkManager's result consistent with the user-visible sync result.
+        return if (failureReason == FAILURE_REASON.NO_FAILURE) Result.success() else Result.failure()
     }
 
     override fun onStopped() {
@@ -242,7 +242,11 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
                     failureReason = FAILURE_REASON.RCLONE_ERROR
                 }
             } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
                 FLog.e(TAG, "onHandleIntent: error waiting for process", e)
+                if (failureReason == FAILURE_REASON.NO_FAILURE) {
+                    failureReason = FAILURE_REASON.RCLONE_ERROR
+                }
             }
         } else {
             log("Sync: No Rclone Process!")
