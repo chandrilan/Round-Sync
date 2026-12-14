@@ -687,6 +687,11 @@ public class Rclone {
     }
 
     public Process sync(RemoteItem remoteItem, String localPath, String remotePath, int syncDirection, boolean useMD5Sum, ArrayList<FilterEntry> filters, boolean deleteExcluded, long taskId) {
+        return sync(remoteItem, localPath, remotePath, syncDirection, useMD5Sum, filters, deleteExcluded, taskId, false);
+    }
+
+    /** Retry a known empty-baseline Bisync failure with an explicit resync. */
+    public Process sync(RemoteItem remoteItem, String localPath, String remotePath, int syncDirection, boolean useMD5Sum, ArrayList<FilterEntry> filters, boolean deleteExcluded, long taskId, boolean forceResync) {
         String[] command;
         String remoteName = remoteItem.getName();
         String localRemotePath = (remoteItem.isRemoteType(RemoteItem.LOCAL)) ? getLocalRemotePathPrefix(remoteItem, context)  + "/" : "";
@@ -731,7 +736,7 @@ public class Rclone {
             Collections.addAll(directionParameter, "bisync", localPath, remoteSection,
                     "--workdir", workDir.getAbsolutePath(),
                     "--resilient", "--recover", "--max-lock", "2m");
-            if (needsResync(workDir)) {
+            if (forceResync || needsResync(workDir)) {
                 // Only for the very first run. A resync merges both sides and deletes nothing.
                 Collections.addAll(directionParameter, "--resync", "--resync-mode", "newer");
             }
