@@ -737,7 +737,7 @@ public class Rclone {
                     "--workdir", workDir.getAbsolutePath(),
                     "--resilient", "--recover", "--max-lock", "2m");
             if (forceResync || needsResync(workDir)) {
-                // Only for the very first run. A resync merges both sides and deletes nothing.
+                // First initialization or an explicit recovery retry. Resync merges both sides and deletes nothing.
                 Collections.addAll(directionParameter, "--resync", "--resync-mode", "newer");
             }
             directionParameter.addAll(defaultParameter);
