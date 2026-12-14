@@ -157,32 +157,42 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
             mTitle = mTask.remotePath
         }
         if(arePreconditionsMet()) {
-            val taskFilter = if(mTask.filterId != null ) mDatabase.getFilter(mTask.filterId!!) else null;
-            val taskFilterList = taskFilter?.getFilters() ?: ArrayList()
-            sRcloneProcess = mRclone.sync(
-                remoteItem,
-                mTask.localPath,
-                mTask.remotePath,
-                mTask.direction,
-                mTask.md5sum,
-                taskFilterList,
-                mTask.deleteExcluded,
-                mTask.id
-            )
+            sRcloneProcess = startRcloneSync(forceResync = false)
             handleSync(mTitle)
             sendUploadFinishedBroadcast(remoteItem.name, mTask.remotePath)
         }
     }
 
-    private fun handleSync(title: String) {
+    private fun startRcloneSync(forceResync: Boolean): Process? {
+        val remoteItem = RemoteItem(mTask.remoteId, mTask.remoteType, "")
+        val taskFilter = if (mTask.filterId != null) mDatabase.getFilter(mTask.filterId!!) else null
+        val taskFilterList = taskFilter?.getFilters() ?: ArrayList()
+        return mRclone.sync(
+            remoteItem,
+            mTask.localPath,
+            mTask.remotePath,
+            mTask.direction,
+            mTask.md5sum,
+            taskFilterList,
+            mTask.deleteExcluded,
+            mTask.id,
+            forceResync
+        )
+    }
+
+    private fun handleSync(title: String, allowEmptyListingRecovery: Boolean = true) {
         SyncLog.info(mContext, mTitle, mContext.getString(R.string.operation_start_sync))
         if (sRcloneProcess != null) {
             val localProcessReference = sRcloneProcess!!
+            var hasEmptyPriorPath1ListingError = false
             try {
                 val reader = BufferedReader(InputStreamReader(localProcessReference.errorStream))
                 val iterator = reader.lineSequence().iterator()
                 while(iterator.hasNext()) {
                     val line = iterator.next()
+                    if (line.contains("Empty prior Path1 listing", ignoreCase = true)) {
+                        hasEmptyPriorPath1ListingError = true
+                    }
                     try {
                         val logline = JSONObject(line)
                         //todo: migrate this to StatusObject, so that we can handle everything properly.
@@ -214,9 +224,21 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
             }
             try {
                 val exitCode = localProcessReference.waitFor()
-                // A failed bisync must not be reported as successful.
-                if (exitCode != 0 && mTask.direction == SyncDirectionObject.SYNC_BIDIRECTIONAL
-                    && failureReason == FAILURE_REASON.NO_FAILURE) {
+                if (exitCode != 0 && failureReason == FAILURE_REASON.NO_FAILURE) {
+                    // This specific rclone failure is recoverable: an initial bisync of two
+                    // empty directories can leave an empty Path1 baseline. Retry once with
+                    // --resync so newly added files can establish a usable baseline.
+                    if (mTask.direction == SyncDirectionObject.SYNC_BIDIRECTIONAL
+                        && hasEmptyPriorPath1ListingError && allowEmptyListingRecovery) {
+                        SyncLog.info(
+                            mContext,
+                            mTitle,
+                            "Bisync empty Path1 baseline detected; retrying once with --resync."
+                        )
+                        sRcloneProcess = startRcloneSync(forceResync = true)
+                        handleSync(title, allowEmptyListingRecovery = false)
+                        return
+                    }
                     failureReason = FAILURE_REASON.RCLONE_ERROR
                 }
             } catch (e: InterruptedException) {
@@ -224,6 +246,9 @@ class SyncWorker (private var mContext: Context, workerParams: WorkerParameters)
             }
         } else {
             log("Sync: No Rclone Process!")
+            if (failureReason == FAILURE_REASON.NO_FAILURE) {
+                failureReason = FAILURE_REASON.RCLONE_ERROR
+            }
         }
         mNotificationManager.cancelSyncNotification(ongoingNotificationID)
     }
